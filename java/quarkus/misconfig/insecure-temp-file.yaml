@@ -1,0 +1,18 @@
+rules:
+  - id: insecure-temp-file
+    languages: [java]
+    severity: WARNING
+    message: >-
+      File.createTempFile() creates temporary files with insecure default
+      permissions that may be world-readable. Use java.nio.file.Files.createTempFile()
+      which creates files with restrictive permissions (owner-only read/write).
+    metadata:
+      category: security
+      cwe: "CWE-377: Insecure Temporary File"
+      owasp: "A01:2021 - Broken Access Control"
+      technology: [quarkus]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: MEDIUM
+      subcategory: [vuln]
+    pattern: File.createTempFile(...)

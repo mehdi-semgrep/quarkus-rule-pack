@@ -1,0 +1,130 @@
+rules:
+  - id: ssrf-url-connection
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Untrusted input is used to construct a URL that initiates a network
+      request via URLConnection, enabling server-side request forgery (SSRF).
+      An attacker can force the server to connect to internal services or
+      cloud metadata endpoints. Validate URLs against an allowlist of
+      permitted hosts before making requests.
+    mode: taint
+    options:
+      interfile: true
+      taint_assume_safe_booleans: true
+      taint_assume_safe_numbers: true
+    metadata:
+      category: security
+      cwe: "CWE-918: Server-Side Request Forgery"
+      owasp: "A10:2021 - Server-Side Request Forgery"
+      technology: [quarkus]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: HIGH
+      subcategory: [vuln]
+    pattern-sources:
+      # JAX-RS / Quarkus REST (annotations with arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT(...) $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^(QueryParam|PathParam|FormParam|MatrixParam|CookieParam|RestQuery|RestPath|RestForm|RestCookie|BeanParam)$
+          - focus-metavariable: $X
+      # JAX-RS / Quarkus REST FQN (annotations with arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT(...) $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^((javax|jakarta)\.ws\.rs\.(QueryParam|PathParam|FormParam|MatrixParam|CookieParam|BeanParam)|org\.jboss\.resteasy\.reactive\.(RestQuery|RestPath|RestForm|RestCookie))$
+          - focus-metavariable: $X
+      # JAX-RS / Quarkus REST (annotations without arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^(BeanParam|RestQuery|RestPath|RestForm|RestCookie|CookieParam)$
+          - focus-metavariable: $X
+      # JAX-RS / Quarkus REST FQN (annotations without arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^((javax|jakarta)\.ws\.rs\.(BeanParam|CookieParam)|org\.jboss\.resteasy\.reactive\.(RestQuery|RestPath|RestForm|RestCookie))$
+          - focus-metavariable: $X
+      # Vert.x RoutingContext
+      - pattern: $CTX.getBodyAsString()
+      - pattern: $CTX.request().getParam(...)
+      - pattern: $CTX.queryParam(...)
+      # WebSocket @OnMessage — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              @$ANNOT
+              $RET $METHOD(..., $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^(OnMessage|(javax|jakarta)\.websocket\.OnMessage)$
+          - focus-metavariable: $X
+      # SmallRye GraphQL — short + FQN
+      - patterns:
+          - pattern-inside: |
+              @$ANNOT
+              $RET $METHOD(..., $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^(Query|Mutation|org\.eclipse\.microprofile\.graphql\.(Query|Mutation))$
+          - focus-metavariable: $X
+    pattern-sinks:
+      - pattern: $URL.openConnection(...)
+      - pattern: $URL.openStream(...)
+      - pattern: $URL.getContent(...)
+    pattern-sanitizers:
+      - pattern: Integer.parseInt(...)
+      - pattern: Long.parseLong(...)
+      - pattern: (int) $X
+      - pattern: (long) $X
+      - patterns:
+          - pattern: $E.valueOf(...)
+          - metavariable-regex:
+              metavariable: $E
+              regex: ^(?!String$).+$
+      - pattern: URI.create("...")
+      - pattern: new URL("...")
+    pattern-propagators:
+      - pattern: $A + $B
+        from: $B
+        to: $A
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.toString()
+        from: $SB
+        to: $SB
+      - pattern: String.format($FMT, ..., $X, ...)
+        from: $X
+        to: $FMT
+      - pattern: String.valueOf($X)
+        from: $X
+        to: $X
+      # SSRF-specific propagators
+      - pattern: new URL($X)
+        from: $X
+        to: $X
+      - pattern: URI.create($X)
+        from: $X
+        to: $X

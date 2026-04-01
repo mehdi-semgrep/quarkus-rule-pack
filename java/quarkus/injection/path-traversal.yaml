@@ -1,0 +1,126 @@
+rules:
+  - id: path-traversal
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Untrusted input is used to construct a file path, enabling path traversal.
+      Validate and canonicalize paths using toRealPath() or getCanonicalPath()
+      before accessing the filesystem.
+    mode: taint
+    options:
+      interfile: true
+      taint_assume_safe_booleans: true
+      taint_assume_safe_numbers: true
+    metadata:
+      category: security
+      cwe: "CWE-22: Improper Limitation of a Pathname to a Restricted Directory"
+      owasp: "A01:2021 - Broken Access Control"
+      technology: [quarkus]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      subcategory: [vuln]
+    pattern-sources:
+      # JAX-RS / Quarkus REST (annotations with arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT(...) $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^(QueryParam|PathParam|FormParam|MatrixParam|CookieParam|RestQuery|RestPath|RestForm|RestCookie|BeanParam)$
+          - focus-metavariable: $X
+      # JAX-RS / Quarkus REST FQN (annotations with arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT(...) $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^((javax|jakarta)\.ws\.rs\.(QueryParam|PathParam|FormParam|MatrixParam|CookieParam|BeanParam)|org\.jboss\.resteasy\.reactive\.(RestQuery|RestPath|RestForm|RestCookie))$
+          - focus-metavariable: $X
+      # JAX-RS / Quarkus REST (annotations without arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^(BeanParam|RestQuery|RestPath|RestForm|RestCookie|CookieParam)$
+          - focus-metavariable: $X
+      # JAX-RS / Quarkus REST FQN (annotations without arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^((javax|jakarta)\.ws\.rs\.(BeanParam|CookieParam)|org\.jboss\.resteasy\.reactive\.(RestQuery|RestPath|RestForm|RestCookie))$
+          - focus-metavariable: $X
+      # Vert.x RoutingContext
+      - pattern: $CTX.getBodyAsString()
+      - pattern: $CTX.request().getParam(...)
+      - pattern: $CTX.queryParam(...)
+      # SmallRye GraphQL — short + FQN
+      - patterns:
+          - pattern-inside: |
+              @$ANNOT
+              $RET $METHOD(..., $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^(Query|Mutation|org\.eclipse\.microprofile\.graphql\.(Query|Mutation))$
+          - focus-metavariable: $X
+    pattern-sinks:
+      - pattern: new File($P, ...)
+      - pattern: java.nio.file.Path.of($P, ...)
+      - pattern: Paths.get($P, ...)
+      - pattern: Files.newInputStream($P, ...)
+      - pattern: Files.newOutputStream($P, ...)
+      - pattern: Files.readAllBytes($P, ...)
+      - pattern: Files.readString($P, ...)
+      - pattern: Files.write($P, ...)
+      - pattern: Files.writeString($P, ...)
+      - pattern: Files.copy($P, ...)
+      - pattern: Files.delete($P, ...)
+      - pattern: Files.move($P, ...)
+      - pattern: new FileInputStream($P, ...)
+      - pattern: new FileOutputStream($P, ...)
+      - pattern: new RandomAccessFile($P, ...)
+    pattern-sanitizers:
+      - pattern: $P.toRealPath(...)
+      - pattern: $F.getCanonicalPath()
+      - pattern: $P.normalize()
+      - patterns:
+          - pattern: $E.valueOf(...)
+          - metavariable-regex:
+              metavariable: $E
+              regex: ^(?!String$).+$
+    pattern-propagators:
+      - pattern: $A + $B
+        from: $B
+        to: $A
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.toString()
+        from: $SB
+        to: $SB
+      - pattern: String.format($FMT, ..., $X, ...)
+        from: $X
+        to: $FMT
+      - pattern: String.valueOf($X)
+        from: $X
+        to: $X
+      # Path-specific propagators
+      - pattern: java.nio.file.Path.of($BASE, $X)
+        from: $X
+        to: $BASE
+      - pattern: Paths.get($BASE, $X)
+        from: $X
+        to: $BASE

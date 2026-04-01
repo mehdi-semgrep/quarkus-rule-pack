@@ -1,0 +1,23 @@
+rules:
+  - id: weak-tls-protocol
+    languages: [generic]
+    severity: WARNING
+    message: >-
+      Weak TLS protocol version (TLSv1.0 or TLSv1.1) is enabled.
+      These protocols have known vulnerabilities. Use TLSv1.2 or
+      TLSv1.3 only by setting quarkus.http.ssl.protocols=TLSv1.3,TLSv1.2.
+    metadata:
+      category: security
+      cwe: "CWE-326: Inadequate Encryption Strength"
+      owasp: "A02:2021 - Cryptographic Failures"
+      technology: [quarkus]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: MEDIUM
+      subcategory: [audit]
+    paths:
+      include:
+        - "*.properties"
+        - "*.yaml"
+        - "*.yml"
+    pattern-regex: quarkus\.http\.ssl\.protocols\s*=.*TLSv1(?!\.[23])

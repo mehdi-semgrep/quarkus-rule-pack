@@ -1,0 +1,61 @@
+rules:
+  - id: csrf-missing-filter
+    languages: [java]
+    severity: WARNING
+    message: >-
+      POST endpoint returns a TemplateInstance or consumes form data
+      without CSRF protection. Add @CSRFTokenForm annotation or inject
+      a CSRFToken field to prevent cross-site request forgery attacks.
+    metadata:
+      category: security
+      cwe: "CWE-352: Cross-Site Request Forgery"
+      owasp: "A01:2021 - Broken Access Control"
+      technology: [quarkus, qute]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+      subcategory: [audit]
+    pattern-either:
+      - patterns:
+          - pattern: |
+              @POST
+              TemplateInstance $METHOD(...) { ... }
+          - pattern-not: |
+              @CSRFTokenForm
+              TemplateInstance $METHOD(...) { ... }
+          - pattern-not-inside: |
+              class $CLASS {
+                ...
+                @Inject
+                CSRFToken $TOKEN;
+                ...
+              }
+      - patterns:
+          - pattern: |
+              @POST
+              Uni<TemplateInstance> $METHOD(...) { ... }
+          - pattern-not: |
+              @CSRFTokenForm
+              Uni<TemplateInstance> $METHOD(...) { ... }
+          - pattern-not-inside: |
+              class $CLASS {
+                ...
+                @Inject
+                CSRFToken $TOKEN;
+                ...
+              }
+      - patterns:
+          - pattern: |
+              @POST
+              @Consumes("application/x-www-form-urlencoded")
+              $RET $METHOD(...) { ... }
+          - pattern-not: |
+              @CSRFTokenForm
+              $RET $METHOD(...) { ... }
+          - pattern-not-inside: |
+              class $CLASS {
+                ...
+                @Inject
+                CSRFToken $TOKEN;
+                ...
+              }

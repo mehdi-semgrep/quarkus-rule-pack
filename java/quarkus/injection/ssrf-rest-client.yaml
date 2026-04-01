@@ -1,0 +1,114 @@
+rules:
+  - id: ssrf-rest-client
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Untrusted input is used to construct a URL or URI for an outbound
+      HTTP request, enabling server-side request forgery (SSRF). Use an
+      allowlist of permitted hosts or validate the URL scheme and host
+      before making requests.
+    mode: taint
+    options:
+      interfile: true
+      taint_assume_safe_booleans: true
+      taint_assume_safe_numbers: true
+    metadata:
+      category: security
+      cwe: "CWE-918: Server-Side Request Forgery"
+      owasp: "A10:2021 - Server-Side Request Forgery"
+      technology: [quarkus, microprofile]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: HIGH
+      subcategory: [vuln]
+    pattern-sources:
+      # JAX-RS / Quarkus REST (annotations with arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT(...) $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^(QueryParam|PathParam|FormParam|CookieParam|RestQuery|RestPath|RestForm|BeanParam)$
+          - focus-metavariable: $X
+      # JAX-RS / Quarkus REST FQN (annotations with arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT(...) $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^((javax|jakarta)\.ws\.rs\.(QueryParam|PathParam|FormParam|CookieParam|BeanParam)|org\.jboss\.resteasy\.reactive\.(RestQuery|RestPath|RestForm))$
+          - focus-metavariable: $X
+      # JAX-RS / Quarkus REST (annotations without arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^(BeanParam|RestQuery|RestPath|RestForm|CookieParam)$
+          - focus-metavariable: $X
+      # JAX-RS / Quarkus REST FQN (annotations without arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^((javax|jakarta)\.ws\.rs\.(BeanParam|CookieParam)|org\.jboss\.resteasy\.reactive\.(RestQuery|RestPath|RestForm))$
+          - focus-metavariable: $X
+      # Vert.x RoutingContext
+      - pattern: $CTX.getBodyAsString()
+      - pattern: $CTX.request().getParam(...)
+      - pattern: $CTX.queryParam(...)
+    pattern-sinks:
+      - pattern: RestClientBuilder.newBuilder().baseUri($URI)
+      - pattern: RestClientBuilder.newBuilder().baseUrl($URI)
+      - pattern: $BUILDER.baseUri($URI)
+      - pattern: $BUILDER.baseUrl($URI)
+      - patterns:
+          - pattern: URI.create($URI)
+          - pattern-not: URI.create("...")
+      - patterns:
+          - pattern: new URL($URL)
+          - pattern-not: new URL("...")
+      - pattern: UriBuilder.fromUri($URI)
+      - pattern: UriBuilder.fromPath($URI)
+      - pattern: WebClient.create($URI, ...)
+      - pattern: $V.get($PORT, $HOST, $PATH)
+    pattern-sanitizers:
+      - pattern: URI.create("...")
+      - pattern: new URL("...")
+      - patterns:
+          - pattern: $E.valueOf(...)
+          - metavariable-regex:
+              metavariable: $E
+              regex: ^(?!String$).+$
+    pattern-propagators:
+      - pattern: $A + $B
+        from: $B
+        to: $A
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.toString()
+        from: $SB
+        to: $SB
+      - pattern: String.format($FMT, ..., $X, ...)
+        from: $X
+        to: $FMT
+      - pattern: String.valueOf($X)
+        from: $X
+        to: $X
+      # SSRF-specific propagators
+      - pattern: URI.create($X)
+        from: $X
+        to: $X
+      - pattern: new URL($X)
+        from: $X
+        to: $X

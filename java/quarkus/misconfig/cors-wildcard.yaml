@@ -1,0 +1,23 @@
+rules:
+  - id: cors-wildcard
+    languages: [generic]
+    severity: WARNING
+    message: >-
+      CORS origins is set to wildcard (*), allowing any domain to make
+      cross-origin requests. Restrict quarkus.http.cors.origins to
+      specific trusted domains.
+    metadata:
+      category: security
+      cwe: "CWE-942: Permissive Cross-domain Policy with Untrusted Domains"
+      owasp: "A05:2021 - Security Misconfiguration"
+      technology: [quarkus]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: MEDIUM
+      subcategory: [audit]
+    paths:
+      include:
+        - "*.properties"
+        - "*.yaml"
+        - "*.yml"
+    pattern-regex: quarkus\.http\.cors\.origins\s*=\s*\*

@@ -1,0 +1,34 @@
+rules:
+  - id: scope-leak-field-injection
+    languages: [java]
+    severity: WARNING
+    message: >-
+      Field injection with @Inject in a JAX-RS resource class that is not
+      @RequestScoped can leak request-scoped state between requests. Add
+      @RequestScoped to the class to prevent cross-request data leakage
+      (CVE-2025-1247).
+    metadata:
+      category: security
+      cwe: "CWE-488: Exposure of Data Element to Wrong Session"
+      owasp: "A04:2021 - Insecure Design"
+      technology: [quarkus]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+      subcategory: [audit]
+      references:
+        - https://nvd.nist.gov/vuln/detail/CVE-2025-1247
+    patterns:
+      - pattern: |
+          @Inject
+          $TYPE $FIELD;
+      - pattern-inside: |
+          @Path(...)
+          class $CLASS {
+            ...
+          }
+      - pattern-not-inside: |
+          @RequestScoped
+          class $CLASS {
+            ...
+          }

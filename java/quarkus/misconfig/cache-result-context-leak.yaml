@@ -1,0 +1,38 @@
+rules:
+  - id: cache-result-context-leak
+    languages: [java]
+    severity: WARNING
+    message: >-
+      Method annotated with @CacheResult is in a class that injects
+      request-scoped context (SecurityContext, UriInfo, HttpHeaders).
+      Cached results may leak one request's security context to
+      subsequent requests sharing the same cache key. Extract context-
+      dependent logic out of cached methods.
+    metadata:
+      category: security
+      cwe: "CWE-488: Exposure of Data Element to Wrong Session"
+      owasp: "A04:2021 - Insecure Design"
+      technology: [quarkus]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+      subcategory: [audit]
+    patterns:
+      - pattern: |
+          @CacheResult(...)
+          $RET $METHOD(...) { ... }
+      - pattern-either:
+          - pattern-inside: |
+              class $CLASS {
+                ...
+                @Context
+                $TYPE $FIELD;
+                ...
+              }
+          - pattern-inside: |
+              class $CLASS {
+                ...
+                @Inject
+                SecurityContext $FIELD;
+                ...
+              }

@@ -1,0 +1,27 @@
+rules:
+  - id: http-policy-only-auth
+    languages: [generic]
+    severity: WARNING
+    message: >-
+      Quarkus HTTP path-based auth policy detected. Path-only policies
+      can be bypassed with double-slash or encoded-path attacks
+      (CVE-2023-4853). Ensure quarkus.security.jaxrs.deny-unannotated-endpoints=true
+      is also set and use annotation-based security (@RolesAllowed etc.)
+      as the primary access control mechanism.
+    metadata:
+      category: security
+      cwe: "CWE-863: Incorrect Authorization"
+      owasp: "A01:2021 - Broken Access Control"
+      technology: [quarkus]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+      subcategory: [audit]
+      references:
+        - https://nvd.nist.gov/vuln/detail/CVE-2023-4853
+    paths:
+      include:
+        - "*.properties"
+        - "*.yaml"
+        - "*.yml"
+    pattern-regex: quarkus\.http\.auth\.permission\.\S+\.paths\s*=

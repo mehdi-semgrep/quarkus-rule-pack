@@ -1,0 +1,134 @@
+rules:
+  - id: jpql-injection
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Untrusted input is concatenated into a JPQL or native SQL query string
+      passed to EntityManager or Session. This enables injection attacks.
+      Use parameterized queries with named or positional bind parameters instead.
+    mode: taint
+    options:
+      interfile: true
+      taint_assume_safe_booleans: true
+      taint_assume_safe_numbers: true
+    metadata:
+      category: security
+      cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command"
+      owasp: "A03:2021 - Injection"
+      technology: [quarkus]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      subcategory: [vuln]
+    pattern-sources:
+      # JAX-RS / Quarkus REST (annotations with arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT(...) $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^(QueryParam|PathParam|FormParam|MatrixParam|HeaderParam|CookieParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|BeanParam)$
+          - focus-metavariable: $X
+      # JAX-RS / Quarkus REST FQN (annotations with arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT(...) $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^((javax|jakarta)\.ws\.rs\.(QueryParam|PathParam|FormParam|MatrixParam|HeaderParam|CookieParam|BeanParam)|org\.jboss\.resteasy\.reactive\.(RestQuery|RestPath|RestForm|RestHeader|RestCookie))$
+          - focus-metavariable: $X
+      # JAX-RS / Quarkus REST (annotations without arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^(BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|CookieParam)$
+          - focus-metavariable: $X
+      # JAX-RS / Quarkus REST FQN (annotations without arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^((javax|jakarta)\.ws\.rs\.(BeanParam|CookieParam)|org\.jboss\.resteasy\.reactive\.(RestQuery|RestPath|RestForm|RestHeader|RestCookie))$
+          - focus-metavariable: $X
+      # Vert.x RoutingContext
+      - pattern: $CTX.getBodyAsString()
+      - pattern: $CTX.request().getParam(...)
+      - pattern: $CTX.queryParam(...)
+      # WebSocket @OnMessage — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              @$ANNOT
+              $RET $METHOD(..., $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^(OnMessage|(javax|jakarta)\.websocket\.OnMessage)$
+          - focus-metavariable: $X
+      # SmallRye GraphQL — short + FQN
+      - patterns:
+          - pattern-inside: |
+              @$ANNOT
+              $RET $METHOD(..., $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^(Query|Mutation|org\.eclipse\.microprofile\.graphql\.(Query|Mutation))$
+          - focus-metavariable: $X
+    pattern-sinks:
+      # EntityManager methods
+      - patterns:
+          - pattern: $EM.createQuery($Q, ...)
+          - pattern-not: $EM.createQuery("...", ...)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: $EM.createNativeQuery($Q, ...)
+          - pattern-not: $EM.createNativeQuery("...", ...)
+          - focus-metavariable: $Q
+      # Hibernate Session methods
+      - patterns:
+          - pattern: $S.createMutationQuery($Q, ...)
+          - pattern-not: $S.createMutationQuery("...", ...)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: $S.createSelectionQuery($Q, ...)
+          - pattern-not: $S.createSelectionQuery("...", ...)
+          - focus-metavariable: $Q
+    pattern-sanitizers:
+      - pattern: (int) $X
+      - pattern: (long) $X
+      - pattern: Long.parseLong(...)
+      - pattern: Integer.parseInt(...)
+      - patterns:
+          - pattern: $E.valueOf(...)
+          - metavariable-regex:
+              metavariable: $E
+              regex: ^(?!String$).+$
+    pattern-propagators:
+      - pattern: $A + $B
+        from: $B
+        to: $A
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.toString()
+        from: $SB
+        to: $SB
+      - pattern: String.format($FMT, ..., $X, ...)
+        from: $X
+        to: $FMT
+      - pattern: String.valueOf($X)
+        from: $X
+        to: $X

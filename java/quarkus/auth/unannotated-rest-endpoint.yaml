@@ -1,0 +1,62 @@
+rules:
+  - id: unannotated-rest-endpoint
+    languages: [java]
+    severity: WARNING
+    message: >-
+      JAX-RS endpoint method has no security annotation (@RolesAllowed,
+      @Authenticated, @PermitAll, @DenyAll, @PermissionsAllowed).
+      This endpoint may be unintentionally public. Add an explicit
+      security annotation to enforce access control.
+    metadata:
+      category: security
+      cwe: "CWE-862: Missing Authorization"
+      owasp: "A01:2021 - Broken Access Control"
+      technology: [quarkus]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+      subcategory: [audit]
+    patterns:
+      - pattern: |
+          @$VERB
+          $RET $METHOD(...) { ... }
+      - metavariable-regex:
+          metavariable: $VERB
+          regex: ^(GET|POST|PUT|DELETE|PATCH)$
+      - pattern-inside: |
+          @Path(...)
+          class $CLASS {
+            ...
+          }
+      # Exclude method-level security annotations
+      - pattern-not: |
+          @RolesAllowed(...)
+          $RET $METHOD(...) { ... }
+      - pattern-not: |
+          @Authenticated
+          $RET $METHOD(...) { ... }
+      - pattern-not: |
+          @PermitAll
+          $RET $METHOD(...) { ... }
+      - pattern-not: |
+          @DenyAll
+          $RET $METHOD(...) { ... }
+      - pattern-not: |
+          @PermissionsAllowed(...)
+          $RET $METHOD(...) { ... }
+      # Exclude class-level security annotations
+      - pattern-not-inside: |
+          @RolesAllowed(...)
+          class $CLASS { ... }
+      - pattern-not-inside: |
+          @Authenticated
+          class $CLASS { ... }
+      - pattern-not-inside: |
+          @PermitAll
+          class $CLASS { ... }
+      - pattern-not-inside: |
+          @DenyAll
+          class $CLASS { ... }
+      - pattern-not-inside: |
+          @PermissionsAllowed(...)
+          class $CLASS { ... }

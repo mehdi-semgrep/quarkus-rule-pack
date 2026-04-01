@@ -1,0 +1,119 @@
+rules:
+  - id: xpath-injection
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Untrusted input is used to construct an XPath expression, enabling
+      XPath injection. An attacker can manipulate queries to extract
+      unauthorized data or bypass authentication. Use parameterized
+      XPath queries or validate input against an allowlist.
+    mode: taint
+    options:
+      interfile: true
+      taint_assume_safe_booleans: true
+      taint_assume_safe_numbers: true
+    metadata:
+      category: security
+      cwe: "CWE-643: Improper Neutralization of Data within XPath Expressions"
+      owasp: "A03:2021 - Injection"
+      technology: [quarkus]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      subcategory: [vuln]
+    pattern-sources:
+      # JAX-RS / Quarkus REST (annotations with arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT(...) $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^(QueryParam|PathParam|FormParam|MatrixParam|HeaderParam|CookieParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|BeanParam)$
+          - focus-metavariable: $X
+      # JAX-RS / Quarkus REST FQN (annotations with arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT(...) $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^((javax|jakarta)\.ws\.rs\.(QueryParam|PathParam|FormParam|MatrixParam|HeaderParam|CookieParam|BeanParam)|org\.jboss\.resteasy\.reactive\.(RestQuery|RestPath|RestForm|RestHeader|RestCookie))$
+          - focus-metavariable: $X
+      # JAX-RS / Quarkus REST (annotations without arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^(BeanParam|RestQuery|RestPath|RestForm|RestHeader|RestCookie|CookieParam)$
+          - focus-metavariable: $X
+      # JAX-RS / Quarkus REST FQN (annotations without arguments) — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              $RET $METHOD(..., @$ANNOT $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^((javax|jakarta)\.ws\.rs\.(BeanParam|CookieParam)|org\.jboss\.resteasy\.reactive\.(RestQuery|RestPath|RestForm|RestHeader|RestCookie))$
+          - focus-metavariable: $X
+      # Vert.x RoutingContext
+      - pattern: $CTX.getBodyAsString()
+      - pattern: $CTX.request().getParam(...)
+      - pattern: $CTX.queryParam(...)
+      # WebSocket @OnMessage — javax + jakarta
+      - patterns:
+          - pattern-inside: |
+              @$ANNOT
+              $RET $METHOD(..., $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^(OnMessage|(javax|jakarta)\.websocket\.OnMessage)$
+          - focus-metavariable: $X
+      # SmallRye GraphQL — short + FQN
+      - patterns:
+          - pattern-inside: |
+              @$ANNOT
+              $RET $METHOD(..., $TYPE $X, ...) {
+                ...
+              }
+          - metavariable-regex:
+              metavariable: $ANNOT
+              regex: ^(Query|Mutation|org\.eclipse\.microprofile\.graphql\.(Query|Mutation))$
+          - focus-metavariable: $X
+    pattern-sinks:
+      - pattern: $XPATH.evaluate($EXPR, ...)
+      - pattern: $XPATH.compile($EXPR)
+    pattern-sanitizers:
+      - pattern: Integer.parseInt(...)
+      - pattern: Long.parseLong(...)
+      - pattern: (int) $X
+      - pattern: (long) $X
+      - patterns:
+          - pattern: $E.valueOf(...)
+          - metavariable-regex:
+              metavariable: $E
+              regex: ^(?!String$).+$
+    pattern-propagators:
+      - pattern: $A + $B
+        from: $B
+        to: $A
+      - pattern: $SB.append($X)
+        from: $X
+        to: $SB
+      - pattern: $SB.toString()
+        from: $SB
+        to: $SB
+      - pattern: String.format($FMT, ..., $X, ...)
+        from: $X
+        to: $FMT
+      - pattern: String.valueOf($X)
+        from: $X
+        to: $X

@@ -1,0 +1,60 @@
+rules:
+  - id: graphql-missing-auth
+    languages: [java]
+    severity: ERROR
+    message: >-
+      GraphQL operation has no security annotation (@RolesAllowed,
+      @Authenticated, @PermitAll, @DenyAll, @PermissionsAllowed).
+      GraphQL endpoints without auth can be exploited to access or
+      modify data without authorization (CVE-2023-6394, CVSS 9.1).
+      Add an explicit security annotation.
+    metadata:
+      category: security
+      cwe: "CWE-862: Missing Authorization"
+      owasp: "A01:2021 - Broken Access Control"
+      technology: [quarkus]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: CRITICAL
+      subcategory: [vuln]
+      references:
+        - https://nvd.nist.gov/vuln/detail/CVE-2023-6394
+    patterns:
+      - pattern: |
+          @$OP
+          $RET $METHOD(...) { ... }
+      - metavariable-regex:
+          metavariable: $OP
+          regex: ^(Query|Mutation|Subscription)$
+      # Exclude method-level security annotations
+      - pattern-not: |
+          @RolesAllowed(...)
+          $RET $METHOD(...) { ... }
+      - pattern-not: |
+          @Authenticated
+          $RET $METHOD(...) { ... }
+      - pattern-not: |
+          @PermitAll
+          $RET $METHOD(...) { ... }
+      - pattern-not: |
+          @DenyAll
+          $RET $METHOD(...) { ... }
+      - pattern-not: |
+          @PermissionsAllowed(...)
+          $RET $METHOD(...) { ... }
+      # Exclude class-level security annotations
+      - pattern-not-inside: |
+          @RolesAllowed(...)
+          class $CLASS { ... }
+      - pattern-not-inside: |
+          @Authenticated
+          class $CLASS { ... }
+      - pattern-not-inside: |
+          @PermitAll
+          class $CLASS { ... }
+      - pattern-not-inside: |
+          @DenyAll
+          class $CLASS { ... }
+      - pattern-not-inside: |
+          @PermissionsAllowed(...)
+          class $CLASS { ... }
